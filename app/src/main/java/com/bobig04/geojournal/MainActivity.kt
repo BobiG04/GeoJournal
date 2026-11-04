@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
                             longitude = 25.3187
                         )
                     },
-                    onPlaceClick = { place ->
+                    onPlaceClick = { //place ->
                         // Тук в следващата стъпка ще отваряме екрана с Детайли
                     }
                 )
