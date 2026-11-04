@@ -3,45 +3,48 @@ package com.bobig04.geojournal
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import com.bobig04.geojournal.ui.theme.MyApplicationTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bobig04.geojournal.data.PlaceCategories
+import com.bobig04.geojournal.ui.PlaceListScreen
+import com.bobig04.geojournal.viewmodel.PlaceViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         setContent {
-            MyApplicationTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+            val placeViewModel: PlaceViewModel = viewModel()
+            val isDarkTheme by placeViewModel.isDarkTheme.collectAsState()
+
+            // Прилагаме избраната тема (светла или тъмна)
+            MaterialTheme(
+                colorScheme = if (isDarkTheme) darkColorScheme() else lightColorScheme()
+            ) {
+                PlaceListScreen(
+                    viewModel = placeViewModel,
+                    onAddPlaceClick = {
+                        // Временно: при натискане на + добавяме запис със случайна категория и оценка за тест на филтрите
+                        val randomCategory = PlaceCategories.ALL.random()
+                        val randomRating = (1..5).random()
+                        placeViewModel.savePlace(
+                            title = "Място в $randomCategory",
+                            note = "Тестова бележка",
+                            category = randomCategory,
+                            rating = randomRating,
+                            photoUri = "",
+                            latitude = 42.8747,
+                            longitude = 25.3187
+                        )
+                    },
+                    onPlaceClick = { place ->
+                        // Тук в следващата стъпка ще отваряме екрана с Детайли
+                    }
+                )
             }
         }
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    MyApplicationTheme {
-        Greeting("Android")
     }
 }
