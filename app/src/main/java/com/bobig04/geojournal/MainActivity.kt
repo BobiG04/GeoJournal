@@ -4,12 +4,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.bobig04.geojournal.data.PlaceCategories
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.bobig04.geojournal.ui.AddEditPlaceScreen
 import com.bobig04.geojournal.ui.PlaceListScreen
 import com.bobig04.geojournal.viewmodel.PlaceViewModel
 
@@ -20,30 +26,43 @@ class MainActivity : ComponentActivity() {
             val placeViewModel: PlaceViewModel = viewModel()
             val isDarkTheme by placeViewModel.isDarkTheme.collectAsState()
 
-            // Прилагаме избраната тема (светла или тъмна)
             MaterialTheme(
                 colorScheme = if (isDarkTheme) darkColorScheme() else lightColorScheme()
             ) {
-                PlaceListScreen(
-                    viewModel = placeViewModel,
-                    onAddPlaceClick = {
-                        // Временно: при натискане на + добавяме запис със случайна категория и оценка за тест на филтрите
-                        val randomCategory = PlaceCategories.ALL.random()
-                        val randomRating = (1..5).random()
-                        placeViewModel.savePlace(
-                            title = "Място в $randomCategory",
-                            note = "Тестова бележка",
-                            category = randomCategory,
-                            rating = randomRating,
-                            photoUri = "",
-                            latitude = 42.8747,
-                            longitude = 25.3187
-                        )
-                    },
-                    onPlaceClick = { //place ->
-                        // Тук в следващата стъпка ще отваряме екрана с Детайли
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    val navController = rememberNavController()
+
+                    NavHost(navController = navController, startDestination = "list") {
+
+                        // Екран 1: Списък с местата
+                        composable("list") {
+                            PlaceListScreen(
+                                viewModel = placeViewModel,
+                                onAddPlaceClick = {
+                                    // Подаваме 0 за нов запис
+                                    navController.navigate("add_edit/0")
+                                },
+                                onPlaceClick = { place ->
+                                    // Временно: при клик върху картата я отваряме за редакция
+                                    navController.navigate("add_edit/${place.id}")
+                                }
+                            )
+                        }
+
+                        // Екран 2: Форма за добавяне (placeId = 0) и редактиране (placeId > 0)
+                        composable(
+                            route = "add_edit/{placeId}",
+                            arguments = listOf(navArgument("placeId") { type = NavType.IntType })
+                        ) { backStackEntry ->
+                            val placeId = backStackEntry.arguments?.getInt("placeId") ?: 0
+                            AddEditPlaceScreen(
+                                viewModel = placeViewModel,
+                                placeId = placeId,
+                                onNavigateBack = { navController.popBackStack() }
+                            )
+                        }
                     }
-                )
+                }
             }
         }
     }
