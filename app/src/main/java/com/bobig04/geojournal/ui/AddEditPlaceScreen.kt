@@ -1,9 +1,14 @@
 package com.bobig04.geojournal.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.preference.PreferenceManager
+import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,11 +33,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.bobig04.geojournal.data.PlaceCategories
 import com.bobig04.geojournal.utils.AppUtils
 import com.bobig04.geojournal.viewmodel.PlaceViewModel
+import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.MapEventsOverlay
+import org.osmdroid.views.overlay.Marker
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,15 +69,30 @@ fun AddEditPlaceScreen(
     var category by remember { mutableStateOf(PlaceCategories.ALL.first()) }
     var rating by remember { mutableIntStateOf(5) }
     var photoUris by remember { mutableStateOf<List<String>>(emptyList()) }
-    var latitude by remember { mutableDoubleStateOf(0.0) }
-    var longitude by remember { mutableDoubleStateOf(0.0) }
+    var latitude by remember { mutableDoubleStateOf(42.8747) }
+    var longitude by remember { mutableDoubleStateOf(25.3187) }
     var locationSource by remember { mutableStateOf("Текущ GPS") }
     var createdAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    // Списък с автоматични предложения за заглавие според локацията
+    var suggestedTitles by remember { mutableStateOf<List<String>>(emptyList()) }
 
     var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
     var isLoaded by remember { mutableStateOf(false) }
 
-    // Проверяваме в реално време дали координатите съвпадат с вече съществуващ запис
+    LaunchedEffect(Unit) {
+        Configuration.getInstance().load(
+            context,
+            PreferenceManager.getDefaultSharedPreferences(context)
+        )
+        Configuration.getInstance().userAgentValue = context.packageName
+    }
+
+    // При всяка промяна на координатите генерираме нови предложения за заглавие
+    LaunchedEffect(latitude, longitude) {
+        suggestedTitles = AppUtils.getLocationTitleSuggestions(context, latitude, longitude)
+    }
+
     val matchedPlace = remember(latitude, longitude, allPlaces, placeId) {
         if (placeId == 0) viewModel.findMatchingPlace(latitude, longitude, placeId) else null
     }
@@ -90,77 +118,94 @@ fun AddEditPlaceScreen(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         val locationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        if (locationGranted && placeId == 0 && locationSource != "От снимката (EXIF)") {
+        if (locationGranted && placeId == 0 && locationSource == "Текущ GPS") {
             AppUtils.fetchCurrentLocation(context) { lat, lon ->
                 latitude = lat
                 longitude = lon
-                locationSource = "Текущ GPS"
             }
         }
     }
 
-    // Камера: добавя новата снимка към списъка със снимки на записа
+    // 1. КАМЕРА: Използва текущата GPS локация в момента на снимане
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
         val uri = tempCameraUri
         if (success && uri != null) {
             photoUris = photoUris + uri.toString()
-            // Ако снимката от камерата има EXIF координати, проверяваме ги
-            AppUtils.extractLocationFromPhoto(context, uri)?.let { (exifLat, exifLon) ->
-                latitude = exifLat
-                longitude = exifLon
-                locationSource = "От снимката (EXIF)"
+
+            val hasLocationPermission = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (hasLocationPermission) {
+                AppUtils.fetchCurrentLocation(context) { lat, lon ->
+                    latitude = lat
+                    longitude = lon
+                    locationSource = "Текущ GPS (при заснемане)"
+                }
             }
         }
     }
 
-    // Галерия: избор на МНОЖЕСТВО снимки и проверка на EXIF локацията им
+    // 2. ГАЛЕРИЯ: Чиста нова сесия без маркирани предишни снимки
     val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            var targetLat = latitude
-            var targetLon = longitude
-            var hasReferenceExif = (locationSource == "От снимката (EXIF)")
-            val acceptedPhotos = mutableListOf<String>()
-            var skippedCount = 0
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data
+            val selectedUris = mutableListOf<Uri>()
 
-            uris.forEach { uri ->
-                val exifLoc = AppUtils.extractLocationFromPhoto(context, uri)
-                if (exifLoc != null) {
-                    val (photoLat, photoLon) = exifLoc
-                    if (!hasReferenceExif) {
-                        // Първата снимка с EXIF задава реалната локация на заснемане
-                        targetLat = photoLat
-                        targetLon = photoLon
-                        hasReferenceExif = true
-                        locationSource = "От снимката (EXIF)"
-                        acceptedPhotos.add(AppUtils.copyUriToInternalStorage(context, uri))
-                    } else {
-                        // Проверяваме дали следващите снимки съвпадат по локация с първата
-                        if (AppUtils.areLocationsClose(targetLat, targetLon, photoLat, photoLon)) {
-                            acceptedPhotos.add(AppUtils.copyUriToInternalStorage(context, uri))
-                        } else {
-                            skippedCount++
-                        }
-                    }
-                } else {
-                    // Снимка без EXIF метаданни се добавя към текущия запис
-                    acceptedPhotos.add(AppUtils.copyUriToInternalStorage(context, uri))
+            // Събираме избраните снимки (множество или единична)
+            val clipData = data?.clipData
+            if (clipData != null) {
+                for (i in 0 until clipData.itemCount) {
+                    clipData.getItemAt(i).uri?.let { selectedUris.add(it) }
                 }
+            } else {
+                data?.data?.let { selectedUris.add(it) }
             }
 
-            latitude = targetLat
-            longitude = targetLon
-            photoUris = (photoUris + acceptedPhotos).distinct()
+            if (selectedUris.isNotEmpty()) {
+                var targetLat = latitude
+                var targetLon = longitude
+                var hasReferenceExif = (locationSource == "От снимката (EXIF)")
+                val acceptedPhotos = mutableListOf<String>()
+                var skippedCount = 0
 
-            if (skippedCount > 0) {
-                Toast.makeText(
-                    context,
-                    "Пропуснати са $skippedCount снимки, заснети на друга локация.",
-                    Toast.LENGTH_LONG
-                ).show()
+                selectedUris.forEach { uri ->
+                    val exifLoc = AppUtils.extractLocationFromPhoto(context, uri)
+                    if (exifLoc != null) {
+                        val (photoLat, photoLon) = exifLoc
+                        if (!hasReferenceExif) {
+                            targetLat = photoLat
+                            targetLon = photoLon
+                            hasReferenceExif = true
+                            locationSource = "От снимката (EXIF)"
+                            acceptedPhotos.add(AppUtils.copyUriToInternalStorage(context, uri))
+                        } else {
+                            if (AppUtils.areLocationsClose(targetLat, targetLon, photoLat, photoLon)) {
+                                acceptedPhotos.add(AppUtils.copyUriToInternalStorage(context, uri))
+                            } else {
+                                skippedCount++
+                            }
+                        }
+                    } else {
+                        acceptedPhotos.add(AppUtils.copyUriToInternalStorage(context, uri))
+                    }
+                }
+
+                latitude = targetLat
+                longitude = targetLon
+                photoUris = photoUris + acceptedPhotos
+
+                if (skippedCount > 0) {
+                    Toast.makeText(
+                        context,
+                        "Пропуснати са $skippedCount снимки от друга локация.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
     }
@@ -181,7 +226,7 @@ fun AddEditPlaceScreen(
 
             if (hasLocationPermission) {
                 AppUtils.fetchCurrentLocation(context) { lat, lon ->
-                    if (locationSource != "От снимката (EXIF)") {
+                    if (locationSource == "Текущ GPS") {
                         latitude = lat
                         longitude = lon
                     }
@@ -211,7 +256,6 @@ fun AddEditPlaceScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Информационен банер, ако е открит запис със съвпадаща локация
             if (matchedPlace != null) {
                 Card(
                     colors = CardDefaults.cardColors(
@@ -230,7 +274,7 @@ fun AddEditPlaceScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Открито е съвпадение по локация със запис „${matchedPlace.title}“. При запазване снимките ще се добавят към него!",
+                            text = "Съвпадение по локация със запис „${matchedPlace.title}“. При запазване снимките ще се добавят към него!",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -244,9 +288,48 @@ fun AddEditPlaceScreen(
                 label = {
                     Text(if (matchedPlace != null) "Заглавие (ще се ползва „${matchedPlace.title}“)" else "Заглавие *")
                 },
+                trailingIcon = {
+                    if (title.isNotEmpty()) {
+                        IconButton(onClick = { title = "" }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Изчисти")
+                        }
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
+
+            // ПРЕДЛОЖЕНИЯ ЗА ЗАГЛАВИЕ СПОРЕД ЛОКАЦИЯТА
+            if (suggestedTitles.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "💡 Предложения за заглавие според локацията:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        suggestedTitles.forEach { suggestion ->
+                            SuggestionChip(
+                                onClick = { title = suggestion },
+                                label = { Text(suggestion) },
+                                icon = {
+                                    Icon(
+                                        Icons.Default.Place,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = note,
@@ -286,8 +369,19 @@ fun AddEditPlaceScreen(
                 }
             }
 
-            // Секция за множество снимки
-            Text("Снимки (${photoUris.size}):", fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Снимки (${photoUris.size}):", fontWeight = FontWeight.SemiBold)
+                if (photoUris.isNotEmpty()) {
+                    TextButton(onClick = { photoUris = emptyList() }) {
+                        Text("Изчисти всички")
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -314,16 +408,23 @@ fun AddEditPlaceScreen(
                 }
 
                 OutlinedButton(
-                    onClick = { galleryLauncher.launch("image/*") },
+                    onClick = {
+                        // Стартира чист прозорец за избор на изображения без кеширани маркировки
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            type = "image/*"
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        }
+                        galleryLauncher.launch(intent)
+                    },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Галерия (Множество)")
+                    Text("Галерия")
                 }
             }
 
-            // Хоризонтална галерия с всички добавени снимки и бутон за премахване
             if (photoUris.isNotEmpty()) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -361,7 +462,6 @@ fun AddEditPlaceScreen(
                 }
             }
 
-            // Карта с GPS координати и техния източник (EXIF от снимката или Текущ GPS)
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -371,13 +471,15 @@ fun AddEditPlaceScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("GPS Координати ($locationSource):", fontWeight = FontWeight.SemiBold)
+                        Text("GPS Локация ($locationSource):", fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = if (latitude == 0.0 && longitude == 0.0)
-                                "Определяне на локация..."
-                            else
-                                String.format(Locale.US, "Lat: %.5f, Lon: %.5f", latitude, longitude),
+                            text = String.format(Locale.US, "Lat: %.5f, Lon: %.5f", latitude, longitude),
                             style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = "Докоснете картата или преместете кабърчето за корекция",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconButton(onClick = {
@@ -394,10 +496,20 @@ fun AddEditPlaceScreen(
                             permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
                         }
                     }) {
-                        Icon(Icons.Default.MyLocation, contentDescription = "Обнови от текущ GPS")
+                        Icon(Icons.Default.MyLocation, contentDescription = "Моята локация")
                     }
                 }
             }
+
+            InteractiveLocationPickerMap(
+                latitude = latitude,
+                longitude = longitude,
+                onLocationSelected = { newLat, newLon ->
+                    latitude = newLat
+                    longitude = newLon
+                    locationSource = "Ръчно избрана от картата"
+                }
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -424,5 +536,79 @@ fun AddEditPlaceScreen(
                 Text(if (matchedPlace != null) "Обедини със „${matchedPlace.title}“" else "Запази")
             }
         }
+    }
+}
+
+@SuppressLint("ClickableViewAccessibility")
+@Composable
+fun InteractiveLocationPickerMap(
+    latitude: Double,
+    longitude: Double,
+    onLocationSelected: (Double, Double) -> Unit
+) {
+    val currentOnLocationSelected by rememberUpdatedState(onLocationSelected)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(260.dp)
+            .clip(RoundedCornerShape(12.dp))
+    ) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                MapView(ctx).apply {
+                    setTileSource(TileSourceFactory.MAPNIK)
+                    setMultiTouchControls(true)
+                    controller.setZoom(16.0)
+                    controller.setCenter(GeoPoint(latitude, longitude))
+
+                    setOnTouchListener { v, event ->
+                        when (event.action) {
+                            MotionEvent.ACTION_DOWN -> v.parent.requestDisallowInterceptTouchEvent(true)
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent.requestDisallowInterceptTouchEvent(false)
+                        }
+                        false
+                    }
+                }
+            },
+            update = { mapView ->
+                val targetPoint = GeoPoint(latitude, longitude)
+                mapView.overlays.clear()
+
+                val eventsOverlay = MapEventsOverlay(object : MapEventsReceiver {
+                    override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
+                        p?.let { currentOnLocationSelected(it.latitude, it.longitude) }
+                        return true
+                    }
+
+                    override fun longPressHelper(p: GeoPoint?): Boolean {
+                        p?.let { currentOnLocationSelected(it.latitude, it.longitude) }
+                        return true
+                    }
+                })
+                mapView.overlays.add(eventsOverlay)
+
+                val pinMarker = Marker(mapView).apply {
+                    position = targetPoint
+                    title = "Избрана локация"
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    isDraggable = true
+                    setOnMarkerDragListener(object : Marker.OnMarkerDragListener {
+                        override fun onMarkerDrag(marker: Marker?) {}
+                        override fun onMarkerDragStart(marker: Marker?) {}
+                        override fun onMarkerDragEnd(marker: Marker?) {
+                            marker?.position?.let { newPos ->
+                                currentOnLocationSelected(newPos.latitude, newPos.longitude)
+                            }
+                        }
+                    })
+                }
+                mapView.overlays.add(pinMarker)
+
+                mapView.controller.animateTo(targetPoint)
+                mapView.invalidate()
+            }
+        )
     }
 }

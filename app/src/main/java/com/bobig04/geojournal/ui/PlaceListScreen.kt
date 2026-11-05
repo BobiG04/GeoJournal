@@ -131,7 +131,7 @@ fun PlaceListScreen(
                 (0..5).forEach { star ->
                     FilterChip(
                         selected = minRating == star,
-                        onClick = { viewModel.updateMinRating(star) },
+                        onClick = { viewModel.updateMinRating(if (minRating == star) 0 else star) },
                         label = { Text(if (star == 0) "Всички" else "$star★") }
                     )
                 }

@@ -37,7 +37,7 @@ class PlaceViewModel(application: Application) : AndroidViewModel(application) {
         places.filter { place ->
             val matchesQuery = place.title.contains(query, ignoreCase = true)
             val matchesCategory = category == null || place.category == category
-            val matchesRating = place.rating >= rating
+            val matchesRating = place.rating == rating
             matchesQuery && matchesCategory && matchesRating
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

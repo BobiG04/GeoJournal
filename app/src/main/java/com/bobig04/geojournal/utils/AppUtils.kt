@@ -2,6 +2,7 @@ package com.bobig04.geojournal.utils
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.Geocoder
 import android.location.Location
 import android.media.ExifInterface
 import android.net.Uri
@@ -9,8 +10,13 @@ import android.os.Environment
 import androidx.core.content.FileProvider
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,7 +48,6 @@ object AppUtils {
         }
     }
 
-    // НОВО: Извлича GPS координатите от метаданните (EXIF) на самата снимка
     @Suppress("DEPRECATION")
     fun extractLocationFromPhoto(context: Context, photoUri: Uri): Pair<Double, Double>? {
         return try {
@@ -63,7 +68,6 @@ object AppUtils {
         }
     }
 
-    // НОВО: Проверява дали две GPS локации съвпадат (по подразбиране в радиус от 150 метра)
     fun areLocationsClose(
         lat1: Double,
         lon1: Double,
@@ -95,5 +99,81 @@ object AppUtils {
                     }
                 }
             }
+    }
+
+    // НОВО: Връща списък с предложения за заглавие според GPS координатите
+    @Suppress("DEPRECATION")
+    suspend fun getLocationTitleSuggestions(
+        context: Context,
+        latitude: Double,
+        longitude: Double
+    ): List<String> = withContext(Dispatchers.IO) {
+        if (latitude == 0.0 && longitude == 0.0) return@withContext emptyList()
+        val suggestions = linkedSetOf<String>()
+
+        // 1. Проверка чрез OpenStreetMap (Nominatim) за точни имена на обекти, паркове, ресторанти и улици
+        try {
+            val urlStr = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=$latitude&lon=$longitude&accept-language=bg"
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", context.packageName)
+                connectTimeout = 4000
+                readTimeout = 4000
+            }
+            if (conn.responseCode == 200) {
+                val response = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(response)
+                val poiName = json.optString("name", "").trim()
+                val address = json.optJSONObject("address")
+
+                val city = address?.optString("city")?.ifBlank {
+                    address.optString("town").ifBlank { address.optString("village") }
+                }.orEmpty()
+                val road = address?.optString("road").orEmpty()
+                val suburb = address?.optString("suburb")?.ifBlank {
+                    address.optString("neighbourhood")
+                }.orEmpty()
+
+                if (poiName.isNotBlank()) {
+                    suggestions.add(if (city.isNotBlank() && !poiName.contains(city)) "$poiName, $city" else poiName)
+                }
+                if (road.isNotBlank() && city.isNotBlank()) {
+                    suggestions.add("$road, $city")
+                }
+                if (suburb.isNotBlank() && city.isNotBlank()) {
+                    suggestions.add("$suburb, $city")
+                }
+                if (city.isNotBlank()) {
+                    suggestions.add(city)
+                }
+            }
+        } catch (_: Exception) { }
+
+        // 2. Проверка чрез вградения в Android Geocoder
+        try {
+            val geocoder = Geocoder(context, Locale("bg", "BG"))
+            val addresses = geocoder.getFromLocation(latitude, longitude, 2)
+            addresses?.forEach { addr ->
+                val feature = addr.featureName?.trim().orEmpty()
+                val thoroughfare = addr.thoroughfare?.trim().orEmpty()
+                val subLocality = addr.subLocality?.trim().orEmpty()
+                val locality = addr.locality?.trim().orEmpty()
+
+                if (feature.isNotBlank() && feature.any { it.isLetter() }) {
+                    suggestions.add(if (locality.isNotBlank() && !feature.contains(locality)) "$feature, $locality" else feature)
+                }
+                if (thoroughfare.isNotBlank() && locality.isNotBlank()) {
+                    suggestions.add("$thoroughfare, $locality")
+                }
+                if (subLocality.isNotBlank() && locality.isNotBlank()) {
+                    suggestions.add("$subLocality, $locality")
+                }
+                if (locality.isNotBlank()) {
+                    suggestions.add(locality)
+                }
+            }
+        } catch (_: Exception) { }
+
+        suggestions.take(4).toList()
     }
 }
