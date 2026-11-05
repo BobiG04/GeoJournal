@@ -2,6 +2,8 @@ package com.bobig04.geojournal.utils
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.Location
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Environment
 import androidx.core.content.FileProvider
@@ -15,7 +17,6 @@ import java.util.Locale
 
 object AppUtils {
 
-    // 1. Създава празен файл и връща неговото Uri, където камерата да запише снимката
     fun createCameraImageUri(context: Context): Uri {
         val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
         val storageDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
@@ -27,11 +28,10 @@ object AppUtils {
         )
     }
 
-    // 2. Копира избраната от галерията снимка във вътрешната памет на приложението
     fun copyUriToInternalStorage(context: Context, sourceUri: Uri): String {
         return try {
             val inputStream = context.contentResolver.openInputStream(sourceUri) ?: return sourceUri.toString()
-            val file = File(context.filesDir, "img_${System.currentTimeMillis()}.jpg")
+            val file = File(context.filesDir, "img_${System.currentTimeMillis()}_${(100..999).random()}.jpg")
             FileOutputStream(file).use { outputStream ->
                 inputStream.copyTo(outputStream)
             }
@@ -42,7 +42,41 @@ object AppUtils {
         }
     }
 
-    // 3. Взима текущите GPS координати чрез FusedLocationProviderClient
+    // НОВО: Извлича GPS координатите от метаданните (EXIF) на самата снимка
+    @Suppress("DEPRECATION")
+    fun extractLocationFromPhoto(context: Context, photoUri: Uri): Pair<Double, Double>? {
+        return try {
+            context.contentResolver.openInputStream(photoUri)?.use { inputStream ->
+                val exif = ExifInterface(inputStream)
+                val latLong = FloatArray(2)
+                if (exif.getLatLong(latLong)) {
+                    val lat = latLong[0].toDouble()
+                    val lon = latLong[1].toDouble()
+                    if (lat != 0.0 || lon != 0.0) {
+                        return Pair(lat, lon)
+                    }
+                }
+            }
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // НОВО: Проверява дали две GPS локации съвпадат (по подразбиране в радиус от 150 метра)
+    fun areLocationsClose(
+        lat1: Double,
+        lon1: Double,
+        lat2: Double,
+        lon2: Double,
+        maxDistanceMeters: Float = 150f
+    ): Boolean {
+        if ((lat1 == 0.0 && lon1 == 0.0) || (lat2 == 0.0 && lon2 == 0.0)) return false
+        val results = FloatArray(1)
+        Location.distanceBetween(lat1, lon1, lat2, lon2, results)
+        return results[0] <= maxDistanceMeters
+    }
+
     @SuppressLint("MissingPermission")
     fun fetchCurrentLocation(
         context: Context,
@@ -54,7 +88,6 @@ object AppUtils {
                 if (location != null) {
                     onLocationReceived(location.latitude, location.longitude)
                 } else {
-                    // Резервен вариант, ако сме в сграда и текущият GPS сигнал се бави
                     fusedLocationClient.lastLocation.addOnSuccessListener { lastLoc ->
                         if (lastLoc != null) {
                             onLocationReceived(lastLoc.latitude, lastLoc.longitude)
@@ -63,5 +96,4 @@ object AppUtils {
                 }
             }
     }
-
 }

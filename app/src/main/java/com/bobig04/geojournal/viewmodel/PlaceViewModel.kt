@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bobig04.geojournal.data.GeoJournalDatabase
 import com.bobig04.geojournal.data.Place
+import com.bobig04.geojournal.utils.AppUtils
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -12,11 +13,9 @@ class PlaceViewModel(application: Application) : AndroidViewModel(application) {
 
     private val placeDao = GeoJournalDatabase.getDatabase(application).placeDao()
 
-    // Всички записи от Room базата данни
     val allPlaces: StateFlow<List<Place>> = placeDao.getAllPlaces()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Състояния за търсене и филтриране (допълнителни функционалности)
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -26,11 +25,9 @@ class PlaceViewModel(application: Application) : AndroidViewModel(application) {
     private val _minRating = MutableStateFlow(0)
     val minRating: StateFlow<Int> = _minRating.asStateFlow()
 
-    // Състояние за тъмна тема
     private val _isDarkTheme = MutableStateFlow(false)
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
 
-    // Комбиниран StateFlow, който автоматично филтрира списъка
     val filteredPlaces: StateFlow<List<Place>> = combine(
         allPlaces,
         _searchQuery,
@@ -45,23 +42,20 @@ class PlaceViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun updateSearchQuery(query: String) {
-        _searchQuery.value = query
-    }
-
-    fun updateSelectedCategory(category: String?) {
-        _selectedCategory.value = category
-    }
-
-    fun updateMinRating(rating: Int) {
-        _minRating.value = rating
-    }
-
-    fun toggleDarkTheme() {
-        _isDarkTheme.value = !_isDarkTheme.value
-    }
+    fun updateSearchQuery(query: String) { _searchQuery.value = query }
+    fun updateSelectedCategory(category: String?) { _selectedCategory.value = category }
+    fun updateMinRating(rating: Int) { _minRating.value = rating }
+    fun toggleDarkTheme() { _isDarkTheme.value = !_isDarkTheme.value }
 
     fun getPlaceById(id: Int): Flow<Place?> = placeDao.getPlaceById(id)
+
+    // Търси дали в базата вече има запис със съвпадаща локация (в радиус от 150 м)
+    fun findMatchingPlace(latitude: Double, longitude: Double, currentPlaceId: Int = 0): Place? {
+        return allPlaces.value.firstOrNull { existing ->
+            existing.id != currentPlaceId &&
+                    AppUtils.areLocationsClose(existing.latitude, existing.longitude, latitude, longitude)
+        }
+    }
 
     fun savePlace(
         id: Int = 0,
@@ -69,27 +63,51 @@ class PlaceViewModel(application: Application) : AndroidViewModel(application) {
         note: String,
         category: String,
         rating: Int,
-        photoUri: String,
+        photoUris: List<String>,
         latitude: Double,
         longitude: Double,
         createdAt: Long = System.currentTimeMillis()
     ) {
         viewModelScope.launch {
-            val place = Place(
-                id = id,
-                title = title,
-                note = note,
-                category = category,
-                rating = rating,
-                photoUri = photoUri,
-                latitude = latitude,
-                longitude = longitude,
-                createdAt = createdAt
-            )
-            if (id == 0) {
-                placeDao.insertPlace(place)
+            // Проверяваме дали при нов запис вече имаме място на същите координати
+            val matchingPlace = if (id == 0) findMatchingPlace(latitude, longitude) else null
+
+            if (matchingPlace != null) {
+                // ИМА СЪВПАДЕНИЕ: Събираме старите и новите снимки в съществуващия запис
+                val combinedPhotos = (matchingPlace.getPhotoList() + photoUris)
+                    .distinct()
+                    .joinToString("|")
+
+                val combinedNote = if (note.isNotBlank() && note != matchingPlace.note) {
+                    if (matchingPlace.note.isBlank()) note else "${matchingPlace.note}\n• $note"
+                } else {
+                    matchingPlace.note
+                }
+
+                val updatedPlace = matchingPlace.copy(
+                    photoUri = combinedPhotos,
+                    note = combinedNote,
+                    rating = rating
+                )
+                placeDao.updatePlace(updatedPlace)
             } else {
-                placeDao.updatePlace(place)
+                // НЯМА СЪВПАДЕНИЕ (или редактираме конкретен запис)
+                val place = Place(
+                    id = id,
+                    title = title,
+                    note = note,
+                    category = category,
+                    rating = rating,
+                    photoUri = photoUris.distinct().joinToString("|"),
+                    latitude = latitude,
+                    longitude = longitude,
+                    createdAt = createdAt
+                )
+                if (id == 0) {
+                    placeDao.insertPlace(place)
+                } else {
+                    placeDao.updatePlace(place)
+                }
             }
         }
     }

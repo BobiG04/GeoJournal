@@ -172,6 +172,9 @@ fun PlaceItemCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val photos = place.getPhotoList()
+    val coverPhoto = place.getCoverPhoto()
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -184,10 +187,9 @@ fun PlaceItemCard(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Ако има снимка, я показваме с Coil; ако няма, слагаме икона
-            if (place.photoUri.isNotEmpty()) {
+            if (coverPhoto.isNotEmpty()) {
                 AsyncImage(
-                    model = place.photoUri,
+                    model = coverPhoto,
                     contentDescription = place.title,
                     modifier = Modifier
                         .size(64.dp)
@@ -212,7 +214,6 @@ fun PlaceItemCard(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Заглавие, категория + дата и оценка със звезди
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = place.title,
@@ -220,7 +221,7 @@ fun PlaceItemCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${place.category} • ${formatDate(place.createdAt)}",
+                    text = "${place.category} • ${formatDate(place.createdAt)} • 📷 ${photos.size}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -237,7 +238,6 @@ fun PlaceItemCard(
                 }
             }
 
-            // Бутон за изтриване на записа
             IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Default.Delete,

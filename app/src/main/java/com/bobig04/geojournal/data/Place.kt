@@ -15,7 +15,13 @@ data class Place(
     val latitude: Double,
     val longitude: Double,
     val createdAt: Long = System.currentTimeMillis()
-)
+) {
+    fun getPhotoList(): List<String> =
+        photoUri.split("|").filter { it.isNotBlank() }
+
+    fun getCoverPhoto(): String =
+        getPhotoList().firstOrNull() ?: ""
+}
 
 object PlaceCategories {
     val ALL = listOf("Планина", "Град", "Ресторант", "Плаж", "Друго")
