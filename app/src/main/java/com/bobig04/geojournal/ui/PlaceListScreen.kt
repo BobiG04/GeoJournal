@@ -1,5 +1,6 @@
 package com.bobig04.geojournal.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -28,7 +30,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// Помощна функция: превръща милисекундите (createdAt) в четима дата
 fun formatDate(timestamp: Long): String {
     val sdf = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
     return sdf.format(Date(timestamp))
@@ -38,14 +39,15 @@ fun formatDate(timestamp: Long): String {
 @Composable
 fun PlaceListScreen(
     viewModel: PlaceViewModel,
-    onAddPlaceClick: () -> Unit,      // Какво се случва при натискане на бутона +
-    onPlaceClick: (Place) -> Unit     // Какво се случва при клик върху запис
+    onAddPlaceClick: () -> Unit,
+    onPlaceClick: (Place) -> Unit
 ) {
-    // Наблюдаваме филтрирания списък и филтрите от ViewModel-а чрез StateFlow
+    val context = LocalContext.current
+    val allPlaces by viewModel.allPlaces.collectAsState()
     val places by viewModel.filteredPlaces.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
-    val minRating by viewModel.minRating.collectAsState()
+    val selectedRating by viewModel.selectedRating.collectAsState()
     val isDark by viewModel.isDarkTheme.collectAsState()
 
     Scaffold(
@@ -53,7 +55,24 @@ fun PlaceListScreen(
             TopAppBar(
                 title = { Text("GeoJournal") },
                 actions = {
-                    // Бутон за превключване между светла и тъмна тема
+                    // Бутон за Refresh (Обновяване на записите от базата)
+                    IconButton(
+                        onClick = {
+                            viewModel.refreshPlaces(resetFilters = true)
+                            Toast.makeText(
+                                context,
+                                "Списъкът е обновен (${allPlaces.size} записа)",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Обнови записите"
+                        )
+                    }
+
+                    // Бутон за смяна на темата
                     IconButton(onClick = { viewModel.toggleDarkTheme() }) {
                         Icon(
                             imageVector = if (isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
@@ -94,7 +113,7 @@ fun PlaceListScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 2. Хоризонтален ред с чипове за филтриране по категория
+            // 2. Филтър по категория
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -119,33 +138,83 @@ fun PlaceListScreen(
                 }
             }
 
-            // 3. Ред за филтриране по минимална оценка (1 до 5 звезди)
+            // 3. Филтър по оценка (Всички = 0, или точна оценка от 1 до 5)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
             ) {
                 Text("Оценка:", style = MaterialTheme.typography.bodyMedium)
-                (0..5).forEach { star ->
+
+                FilterChip(
+                    selected = selectedRating == 0,
+                    onClick = { viewModel.updateSelectedRating(0) },
+                    label = { Text("Всички") }
+                )
+
+                (1..5).forEach { star ->
                     FilterChip(
-                        selected = minRating == star,
-                        onClick = { viewModel.updateMinRating(if (minRating == star) 0 else star) },
-                        label = { Text(if (star == 0) "Всички" else "$star★") }
+                        selected = selectedRating == star,
+                        onClick = {
+                            viewModel.updateSelectedRating(if (selectedRating == star) 0 else star)
+                        },
+                        label = { Text("$star★") }
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            // Информационен ред за броя записи
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Показани: ${places.size} от ${allPlaces.size} записа",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (searchQuery.isNotEmpty() || selectedCategory != null || selectedRating != 0) {
+                    TextButton(
+                        onClick = { viewModel.refreshPlaces(resetFilters = true) },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Text("Изчисти филтрите", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
 
-            // 4. Списък със записите (LazyColumn)
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // 4. Списък със записите
             if (places.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Няма намерени места. Натиснете + за нов запис.")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (allPlaces.isNotEmpty()) {
+                            Text("Няма записи за избраните филтри (в базата има ${allPlaces.size}).")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(onClick = { viewModel.refreshPlaces(resetFilters = true) }) {
+                                Icon(Icons.Default.Refresh, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Покажи всички (${allPlaces.size})")
+                            }
+                        } else {
+                            Text("Няма намерени места. Натиснете + за нов запис.")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(onClick = { viewModel.refreshPlaces(resetFilters = true) }) {
+                                Icon(Icons.Default.Refresh, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Провери отново (Refresh)")
+                            }
+                        }
+                    }
                 }
             } else {
                 LazyColumn(
@@ -165,7 +234,6 @@ fun PlaceListScreen(
     }
 }
 
-// Компонент за една отделна карта в списъка
 @Composable
 fun PlaceItemCard(
     place: Place,

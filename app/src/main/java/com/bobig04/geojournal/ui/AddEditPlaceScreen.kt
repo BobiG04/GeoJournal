@@ -7,7 +7,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.preference.PreferenceManager
+import android.content.Context
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MergeType
 import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -83,7 +85,7 @@ fun AddEditPlaceScreen(
     LaunchedEffect(Unit) {
         Configuration.getInstance().load(
             context,
-            PreferenceManager.getDefaultSharedPreferences(context)
+            context.getSharedPreferences("osmdroid_prefs", Context.MODE_PRIVATE)
         )
         Configuration.getInstance().userAgentValue = context.packageName
     }
@@ -242,7 +244,7 @@ fun AddEditPlaceScreen(
                 title = { Text(if (placeId == 0) "Добавяне на място" else "Редактиране на място") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
                     }
                 }
             )
@@ -268,7 +270,7 @@ fun AddEditPlaceScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            Icons.Default.MergeType,
+                            Icons.AutoMirrored.Filled.MergeType,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
                         )

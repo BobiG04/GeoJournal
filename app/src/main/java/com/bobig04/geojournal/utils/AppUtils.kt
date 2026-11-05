@@ -2,15 +2,18 @@ package com.bobig04.geojournal.utils
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.Address
 import android.location.Geocoder
 import android.location.Location
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import androidx.core.content.FileProvider
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -20,6 +23,7 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.coroutines.resume
 
 object AppUtils {
 
@@ -48,15 +52,19 @@ object AppUtils {
         }
     }
 
-    @Suppress("DEPRECATION")
+    // Извлича GPS координати от EXIF таговете без остарелия getLatLong()
     fun extractLocationFromPhoto(context: Context, photoUri: Uri): Pair<Double, Double>? {
         return try {
             context.contentResolver.openInputStream(photoUri)?.use { inputStream ->
                 val exif = ExifInterface(inputStream)
-                val latLong = FloatArray(2)
-                if (exif.getLatLong(latLong)) {
-                    val lat = latLong[0].toDouble()
-                    val lon = latLong[1].toDouble()
+                val latValue = exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE)
+                val latRef = exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE_REF)
+                val lonValue = exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE)
+                val lonRef = exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF)
+
+                if (latValue != null && latRef != null && lonValue != null && lonRef != null) {
+                    val lat = convertRationalLatLonToDouble(latValue, latRef)
+                    val lon = convertRationalLatLonToDouble(lonValue, lonRef)
                     if (lat != 0.0 || lon != 0.0) {
                         return Pair(lat, lon)
                     }
@@ -66,6 +74,33 @@ object AppUtils {
         } catch (e: Exception) {
             null
         }
+    }
+
+    // Помощна функция за преобразуване на EXIF градуси/минути/секунди в десетични координати
+    private fun convertRationalLatLonToDouble(rationalString: String, ref: String): Double {
+        val parts = rationalString.split(",")
+        if (parts.size < 3) return 0.0
+
+        fun parsePart(part: String): Double {
+            val fraction = part.trim().split("/")
+            return if (fraction.size == 2) {
+                val num = fraction[0].toDoubleOrNull() ?: 0.0
+                val den = fraction[1].toDoubleOrNull() ?: 1.0
+                if (den != 0.0) num / den else 0.0
+            } else {
+                part.toDoubleOrNull() ?: 0.0
+            }
+        }
+
+        val degrees = parsePart(parts[0])
+        val minutes = parsePart(parts[1])
+        val seconds = parsePart(parts[2])
+
+        var result = degrees + (minutes / 60.0) + (seconds / 3600.0)
+        if (ref.equals("S", ignoreCase = true) || ref.equals("W", ignoreCase = true)) {
+            result = -result
+        }
+        return result
     }
 
     fun areLocationsClose(
@@ -101,8 +136,7 @@ object AppUtils {
             }
     }
 
-    // НОВО: Връща списък с предложения за заглавие според GPS координатите
-    @Suppress("DEPRECATION")
+    // Генериране на предложения за заглавие с модерния Geocoder API
     suspend fun getLocationTitleSuggestions(
         context: Context,
         latitude: Double,
@@ -111,7 +145,7 @@ object AppUtils {
         if (latitude == 0.0 && longitude == 0.0) return@withContext emptyList()
         val suggestions = linkedSetOf<String>()
 
-        // 1. Проверка чрез OpenStreetMap (Nominatim) за точни имена на обекти, паркове, ресторанти и улици
+        // 1. OpenStreetMap Nominatim
         try {
             val urlStr = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=$latitude&lon=$longitude&accept-language=bg"
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -149,11 +183,11 @@ object AppUtils {
             }
         } catch (_: Exception) { }
 
-        // 2. Проверка чрез вградения в Android Geocoder
+        // 2. Android Geocoder (с модерния асинхронен GeocodeListener за API 33+)
         try {
-            val geocoder = Geocoder(context, Locale("bg", "BG"))
-            val addresses = geocoder.getFromLocation(latitude, longitude, 2)
-            addresses?.forEach { addr ->
+            val geocoder = Geocoder(context, Locale.forLanguageTag("bg-BG"))
+            val addresses = fetchAddressesModern(geocoder, latitude, longitude)
+            addresses.forEach { addr ->
                 val feature = addr.featureName?.trim().orEmpty()
                 val thoroughfare = addr.thoroughfare?.trim().orEmpty()
                 val subLocality = addr.subLocality?.trim().orEmpty()
@@ -175,5 +209,27 @@ object AppUtils {
         } catch (_: Exception) { }
 
         suggestions.take(4).toList()
+    }
+
+    private suspend fun fetchAddressesModern(
+        geocoder: Geocoder,
+        latitude: Double,
+        longitude: Double
+    ): List<Address> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            suspendCancellableCoroutine { continuation ->
+                geocoder.getFromLocation(latitude, longitude, 2, object : Geocoder.GeocodeListener {
+                    override fun onGeocode(addresses: MutableList<Address>) {
+                        if (continuation.isActive) continuation.resume(addresses)
+                    }
+
+                    override fun onError(errorMessage: String?) {
+                        if (continuation.isActive) continuation.resume(emptyList())
+                    }
+                })
+            }
+        } else {
+            emptyList()
+        }
     }
 }
