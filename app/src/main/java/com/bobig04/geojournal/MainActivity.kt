@@ -16,6 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.bobig04.geojournal.ui.AddEditPlaceScreen
+import com.bobig04.geojournal.ui.PlaceDetailScreen
 import com.bobig04.geojournal.ui.PlaceListScreen
 import com.bobig04.geojournal.viewmodel.PlaceViewModel
 
@@ -39,17 +40,16 @@ class MainActivity : ComponentActivity() {
                             PlaceListScreen(
                                 viewModel = placeViewModel,
                                 onAddPlaceClick = {
-                                    // Подаваме 0 за нов запис
                                     navController.navigate("add_edit/0")
                                 },
                                 onPlaceClick = { place ->
-                                    // Временно: при клик върху картата я отваряме за редакция
-                                    navController.navigate("add_edit/${place.id}")
+                                    // При клик върху място отваряме Екрана с детайли
+                                    navController.navigate("detail/${place.id}")
                                 }
                             )
                         }
 
-                        // Екран 2: Форма за добавяне (placeId = 0) и редактиране (placeId > 0)
+                        // Екран 2: Форма за добавяне и редактиране
                         composable(
                             route = "add_edit/{placeId}",
                             arguments = listOf(navArgument("placeId") { type = NavType.IntType })
@@ -59,6 +59,22 @@ class MainActivity : ComponentActivity() {
                                 viewModel = placeViewModel,
                                 placeId = placeId,
                                 onNavigateBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        // Екран 3: Детайли за мястото
+                        composable(
+                            route = "detail/{placeId}",
+                            arguments = listOf(navArgument("placeId") { type = NavType.IntType })
+                        ) { backStackEntry ->
+                            val placeId = backStackEntry.arguments?.getInt("placeId") ?: 0
+                            PlaceDetailScreen(
+                                viewModel = placeViewModel,
+                                placeId = placeId,
+                                onNavigateBack = { navController.popBackStack() },
+                                onEditPlace = { id ->
+                                    navController.navigate("add_edit/$id")
+                                }
                             )
                         }
                     }

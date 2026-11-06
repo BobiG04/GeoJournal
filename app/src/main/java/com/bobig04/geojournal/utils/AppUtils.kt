@@ -232,4 +232,21 @@ object AppUtils {
             emptyList()
         }
     }
+
+    fun sharePlace(context: Context, place: com.bobig04.geojournal.data.Place) {
+        val shareText = """
+            📍 ${place.title} (${place.category})
+            ⭐ Оценка: ${place.rating}/5
+            📝 Бележка: ${place.note.ifBlank { "Няма бележка" }}
+            🌍 Координати: ${place.latitude}, ${place.longitude}
+            https://www.openstreetmap.org/?mlat=${place.latitude}&mlon=${place.longitude}#map=16/${place.latitude}/${place.longitude}
+        """.trimIndent()
+
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, place.title)
+            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+        }
+        context.startActivity(android.content.Intent.createChooser(intent, "Сподели място чрез"))
+    }
 }
