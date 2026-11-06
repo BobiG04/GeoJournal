@@ -6,7 +6,6 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.content.Context
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MergeType
@@ -214,14 +213,6 @@ fun AddEditPlaceScreen(
 
     LaunchedEffect(Unit) {
         if (placeId == 0) {
-            val permissionsToRequest = mutableListOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.CAMERA
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                permissionsToRequest.add(Manifest.permission.ACCESS_MEDIA_LOCATION)
-            }
-
             val hasLocationPermission = ContextCompat.checkSelfPermission(
                 context, Manifest.permission.ACCESS_FINE_LOCATION
             ) == PackageManager.PERMISSION_GRANTED
@@ -233,8 +224,11 @@ fun AddEditPlaceScreen(
                         longitude = lon
                     }
                 }
+            } else {
+                permissionLauncher.launch(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+                )
             }
-            permissionLauncher.launch(permissionsToRequest.toTypedArray())
         }
     }
 
