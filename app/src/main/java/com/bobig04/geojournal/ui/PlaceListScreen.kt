@@ -40,7 +40,8 @@ fun formatDate(timestamp: Long): String {
 fun PlaceListScreen(
     viewModel: PlaceViewModel,
     onAddPlaceClick: () -> Unit,
-    onPlaceClick: (Place) -> Unit
+    onPlaceClick: (Place) -> Unit,
+    onOpenMapClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val allPlaces by viewModel.allPlaces.collectAsState()
@@ -55,6 +56,13 @@ fun PlaceListScreen(
             TopAppBar(
                 title = { Text("GeoJournal") },
                 actions = {
+                    IconButton(onClick = onOpenMapClick) {
+                        Icon(
+                            imageVector = Icons.Default.Map,
+                            contentDescription = "Карта на местата"
+                        )
+                    }
+
                     // Бутон за Refresh (Обновяване на записите от базата)
                     IconButton(
                         onClick = {

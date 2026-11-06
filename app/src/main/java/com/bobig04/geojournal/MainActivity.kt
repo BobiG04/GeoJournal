@@ -16,6 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.bobig04.geojournal.ui.AddEditPlaceScreen
+import com.bobig04.geojournal.ui.MapScreen
 import com.bobig04.geojournal.ui.PlaceDetailScreen
 import com.bobig04.geojournal.ui.PlaceListScreen
 import com.bobig04.geojournal.viewmodel.PlaceViewModel
@@ -39,13 +40,9 @@ class MainActivity : ComponentActivity() {
                         composable("list") {
                             PlaceListScreen(
                                 viewModel = placeViewModel,
-                                onAddPlaceClick = {
-                                    navController.navigate("add_edit/0")
-                                },
-                                onPlaceClick = { place ->
-                                    // При клик върху място отваряме Екрана с детайли
-                                    navController.navigate("detail/${place.id}")
-                                }
+                                onAddPlaceClick = { navController.navigate("add_edit/0") },
+                                onPlaceClick = { place -> navController.navigate("detail/${place.id}") },
+                                onOpenMapClick = { navController.navigate("map") }
                             )
                         }
 
@@ -72,9 +69,16 @@ class MainActivity : ComponentActivity() {
                                 viewModel = placeViewModel,
                                 placeId = placeId,
                                 onNavigateBack = { navController.popBackStack() },
-                                onEditPlace = { id ->
-                                    navController.navigate("add_edit/$id")
-                                }
+                                onEditPlace = { id -> navController.navigate("add_edit/$id") }
+                            )
+                        }
+
+                        // Екран 4: GPS Карта с маркери за всички места
+                        composable("map") {
+                            MapScreen(
+                                viewModel = placeViewModel,
+                                onNavigateBack = { navController.popBackStack() },
+                                onOpenDetail = { id -> navController.navigate("detail/$id") }
                             )
                         }
                     }
