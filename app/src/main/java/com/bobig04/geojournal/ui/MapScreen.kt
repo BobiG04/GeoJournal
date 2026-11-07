@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
@@ -33,7 +32,6 @@ import org.osmdroid.views.overlay.Marker
 @Composable
 fun MapScreen(
     viewModel: PlaceViewModel,
-    onNavigateBack: () -> Unit,
     onOpenDetail: (Int) -> Unit
 ) {
     val context = LocalContext.current
@@ -55,14 +53,10 @@ fun MapScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text("Карта (${places.size} места)") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-                    }
-                },
                 actions = {
                     if (places.isNotEmpty()) {
                         IconButton(

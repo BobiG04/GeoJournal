@@ -32,8 +32,16 @@ class PlaceViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedRating = MutableStateFlow(0)
     val selectedRating: StateFlow<Int> = _selectedRating.asStateFlow()
 
-    private val _isDarkTheme = MutableStateFlow(false)
+    private val systemDarkMode = (application.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    private val _isDarkTheme = MutableStateFlow(systemDarkMode)
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
+
+    // Следи активната цветова палитра на телефона (Material You / Dynamic Color)
+    private val _useDynamicColor = MutableStateFlow(true)
+    val useDynamicColor: StateFlow<Boolean> = _useDynamicColor.asStateFlow()
 
     val filteredPlaces: StateFlow<List<Place>> = combine(
         allPlaces,
@@ -80,6 +88,10 @@ class PlaceViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleDarkTheme() {
         _isDarkTheme.value = !_isDarkTheme.value
+    }
+
+    fun toggleDynamicColor() {
+        _useDynamicColor.value = !_useDynamicColor.value
     }
 
     fun getPlaceById(id: Int): Flow<Place?> = placeDao.getPlaceById(id)

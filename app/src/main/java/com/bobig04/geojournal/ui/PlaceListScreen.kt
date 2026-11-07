@@ -40,9 +40,7 @@ fun formatDate(timestamp: Long): String {
 fun PlaceListScreen(
     viewModel: PlaceViewModel,
     onAddPlaceClick: () -> Unit,
-    onPlaceClick: (Place) -> Unit,
-    onOpenMapClick: () -> Unit = {},
-    onOpenStatsClick: () -> Unit = {}
+    onPlaceClick: (Place) -> Unit
 ) {
     val context = LocalContext.current
     val allPlaces by viewModel.allPlaces.collectAsState()
@@ -50,28 +48,13 @@ fun PlaceListScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val selectedRating by viewModel.selectedRating.collectAsState()
-    val isDark by viewModel.isDarkTheme.collectAsState()
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { Text("GeoJournal") },
+                title = { Text("Посетени места") },
                 actions = {
-                    IconButton(onClick = onOpenMapClick) {
-                        Icon(
-                            imageVector = Icons.Default.Map,
-                            contentDescription = "Карта на местата"
-                        )
-                    }
-
-                    IconButton(onClick = onOpenStatsClick) {
-                        Icon(
-                            imageVector = Icons.Default.BarChart,
-                            contentDescription = "Статистики"
-                        )
-                    }
-
-                    // Бутон за Refresh (Обновяване на записите от базата)
                     IconButton(
                         onClick = {
                             viewModel.refreshPlaces(resetFilters = true)
@@ -85,14 +68,6 @@ fun PlaceListScreen(
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = "Обнови записите"
-                        )
-                    }
-
-                    // Бутон за смяна на темата
-                    IconButton(onClick = { viewModel.toggleDarkTheme() }) {
-                        Icon(
-                            imageVector = if (isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
-                            contentDescription = "Смени темата"
                         )
                     }
                 }
@@ -235,7 +210,8 @@ fun PlaceListScreen(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 80.dp)
+                    contentPadding = PaddingValues(bottom = 80.dp),
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     items(places, key = { it.id }) { place ->
                         PlaceItemCard(

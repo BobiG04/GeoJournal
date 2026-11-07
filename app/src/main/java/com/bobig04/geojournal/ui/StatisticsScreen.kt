@@ -6,7 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -30,7 +29,6 @@ import java.util.Locale
 @Composable
 fun StatisticsScreen(
     viewModel: PlaceViewModel,
-    onNavigateBack: () -> Unit,
     onOpenDetail: (Int) -> Unit = {}
 ) {
     val places by viewModel.allPlaces.collectAsState()
@@ -42,14 +40,10 @@ fun StatisticsScreen(
     val mostPhotographedPlace = places.maxByOrNull { it.getPhotoList().size }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { Text("Статистика") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-                    }
-                }
+                title = { Text("Статистика") }
             )
         }
     ) { innerPadding ->
