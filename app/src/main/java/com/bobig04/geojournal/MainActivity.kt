@@ -144,7 +144,6 @@ class MainActivity : ComponentActivity() {
                         composable("map") {
                             MapScreen(
                                 viewModel = placeViewModel,
-                                onNavigateBack = { navController.popBackStack() },
                                 onOpenDetail = { id -> navController.navigate("detail/$id") }
                             )
                         }
@@ -152,7 +151,6 @@ class MainActivity : ComponentActivity() {
                         composable("stats") {
                             StatisticsScreen(
                                 viewModel = placeViewModel,
-                                onNavigateBack = { navController.popBackStack() },
                                 onOpenDetail = { id -> navController.navigate("detail/$id") }
                             )
                         }

@@ -32,8 +32,7 @@ import org.osmdroid.views.overlay.Marker
 @Composable
 fun MapScreen(
     viewModel: PlaceViewModel,
-    onOpenDetail: (Int) -> Unit,
-    onNavigateBack: () -> Boolean
+    onOpenDetail: (Int) -> Unit
 ) {
     val context = LocalContext.current
     val places by viewModel.allPlaces.collectAsState()
