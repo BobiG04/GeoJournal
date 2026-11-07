@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -29,6 +30,30 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.bobig04.geojournal.ui.*
 import com.bobig04.geojournal.viewmodel.PlaceViewModel
+
+private val BlueLightColorScheme = lightColorScheme(
+    primary = Color(0xFF1565C0),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD1E4FF),
+    onPrimaryContainer = Color(0xFF001D36),
+    secondary = Color(0xFF0277BD),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFCFE5FF),
+    onSecondaryContainer = Color(0xFF001D32),
+    tertiary = Color(0xFF00838F)
+)
+
+private val BlueDarkColorScheme = darkColorScheme(
+    primary = Color(0xFF9ECAFF),
+    onPrimary = Color(0xFF003258),
+    primaryContainer = Color(0xFF00497D),
+    onPrimaryContainer = Color(0xFFD1E4FF),
+    secondary = Color(0xFF8ECDFF),
+    onSecondary = Color(0xFF003452),
+    secondaryContainer = Color(0xFF004B74),
+    onSecondaryContainer = Color(0xFFCFE5FF),
+    tertiary = Color(0xFF4DD0E1)
+)
 
 data class BottomNavItem(
     val route: String,
@@ -45,13 +70,13 @@ class MainActivity : ComponentActivity() {
             val isDarkTheme by placeViewModel.isDarkTheme.collectAsState()
             val useDynamicColor by placeViewModel.useDynamicColor.collectAsState()
 
-            // Взима активните цветове от темата на телефона (Android 12+)
+            // Ако динамичните цветове са изключени, използваме синята стандартна тема
             val colorScheme = when {
                 useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                     if (isDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
                 }
-                isDarkTheme -> darkColorScheme()
-                else -> lightColorScheme()
+                isDarkTheme -> BlueDarkColorScheme
+                else -> BlueLightColorScheme
             }
 
             val bottomNavItems = listOf(
@@ -69,7 +94,6 @@ class MainActivity : ComponentActivity() {
                 val showBottomBar = bottomNavItems.any { it.route == currentRoute }
 
                 Scaffold(
-                    // Предотвратява добавянето на излишни системни отстъпи от външния Scaffold
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
                         if (showBottomBar) {
@@ -120,6 +144,7 @@ class MainActivity : ComponentActivity() {
                         composable("map") {
                             MapScreen(
                                 viewModel = placeViewModel,
+                                onNavigateBack = { navController.popBackStack() },
                                 onOpenDetail = { id -> navController.navigate("detail/$id") }
                             )
                         }
@@ -127,6 +152,7 @@ class MainActivity : ComponentActivity() {
                         composable("stats") {
                             StatisticsScreen(
                                 viewModel = placeViewModel,
+                                onNavigateBack = { navController.popBackStack() },
                                 onOpenDetail = { id -> navController.navigate("detail/$id") }
                             )
                         }

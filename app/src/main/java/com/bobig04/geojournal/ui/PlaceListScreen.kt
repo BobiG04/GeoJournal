@@ -1,6 +1,11 @@
 package com.bobig04.geojournal.ui
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -9,11 +14,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,12 +53,34 @@ fun PlaceListScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val selectedRating by viewModel.selectedRating.collectAsState()
 
+    // Състояние за прибиране и разгъване на филтрите
+    var showFilters by remember { mutableStateOf(false) }
+    val hasActiveFilters = selectedCategory != null || selectedRating != 0
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text("Посетени места") },
                 actions = {
+                    // Бутон за показване/скриване на филтрите с индикатор за активен филтър
+                    IconButton(onClick = { showFilters = !showFilters }) {
+                        BadgedBox(
+                            badge = {
+                                if (hasActiveFilters) {
+                                    Badge()
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (showFilters) Icons.Default.FilterListOff else Icons.Default.FilterList,
+                                contentDescription = "Филтри",
+                                tint = if (showFilters || hasActiveFilters) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                            )
+                        }
+                    }
+
+                    // Бутон за Refresh
                     IconButton(
                         onClick = {
                             viewModel.refreshPlaces(resetFilters = true)
@@ -99,68 +125,94 @@ fun PlaceListScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp)
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 2. Филтър по категория
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // 2. Прибиращ се панел с филтри (Категория и Оценка)
+            AnimatedVisibility(
+                visible = showFilters,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
             ) {
-                FilterChip(
-                    selected = selectedCategory == null,
-                    onClick = { viewModel.updateSelectedCategory(null) },
-                    label = { Text("Всички") }
-                )
-                PlaceCategories.ALL.forEach { category ->
-                    FilterChip(
-                        selected = selectedCategory == category,
-                        onClick = {
-                            viewModel.updateSelectedCategory(
-                                if (selectedCategory == category) null else category
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Категория:",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedCategory == null,
+                                onClick = { viewModel.updateSelectedCategory(null) },
+                                label = { Text("Всички") }
                             )
-                        },
-                        label = { Text(category) }
-                    )
+                            PlaceCategories.ALL.forEach { category ->
+                                FilterChip(
+                                    selected = selectedCategory == category,
+                                    onClick = {
+                                        viewModel.updateSelectedCategory(
+                                            if (selectedCategory == category) null else category
+                                        )
+                                    },
+                                    label = { Text(category) }
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Оценка:",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            FilterChip(
+                                selected = selectedRating == 0,
+                                onClick = { viewModel.updateSelectedRating(0) },
+                                label = { Text("Всички") }
+                            )
+
+                            (1..5).forEach { star ->
+                                FilterChip(
+                                    selected = selectedRating == star,
+                                    onClick = {
+                                        viewModel.updateSelectedRating(if (selectedRating == star) 0 else star)
+                                    },
+                                    label = { Text("$star★") }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            // 3. Филтър по оценка (Всички = 0, или точна оценка от 1 до 5)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-            ) {
-                Text("Оценка:", style = MaterialTheme.typography.bodyMedium)
-
-                FilterChip(
-                    selected = selectedRating == 0,
-                    onClick = { viewModel.updateSelectedRating(0) },
-                    label = { Text("Всички") }
-                )
-
-                (1..5).forEach { star ->
-                    FilterChip(
-                        selected = selectedRating == star,
-                        onClick = {
-                            viewModel.updateSelectedRating(if (selectedRating == star) 0 else star)
-                        },
-                        label = { Text("$star★") }
-                    )
-                }
-            }
-
-            // Информационен ред за броя записи
+            // 3. Информационен ред за броя записи и активни филтри
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -169,7 +221,7 @@ fun PlaceListScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (searchQuery.isNotEmpty() || selectedCategory != null || selectedRating != 0) {
+                if (searchQuery.isNotEmpty() || hasActiveFilters) {
                     TextButton(
                         onClick = { viewModel.refreshPlaces(resetFilters = true) },
                         contentPadding = PaddingValues(0.dp)
@@ -178,8 +230,6 @@ fun PlaceListScreen(
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(4.dp))
 
             // 4. Списък със записите
             if (places.isEmpty()) {
@@ -209,15 +259,14 @@ fun PlaceListScreen(
                 }
             } else {
                 LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 80.dp),
-                    modifier = Modifier.fillMaxSize()
+                    contentPadding = PaddingValues(bottom = 80.dp)
                 ) {
                     items(places, key = { it.id }) { place ->
                         PlaceItemCard(
                             place = place,
-                            onClick = { onPlaceClick(place) },
-                            onDelete = { viewModel.deletePlace(place) }
+                            onClick = { onPlaceClick(place) }
                         )
                     }
                 }
@@ -229,8 +278,7 @@ fun PlaceListScreen(
 @Composable
 fun PlaceItemCard(
     place: Place,
-    onClick: () -> Unit,
-    onDelete: () -> Unit
+    onClick: () -> Unit
 ) {
     val photos = place.getPhotoList()
     val coverPhoto = place.getCoverPhoto()
@@ -239,7 +287,8 @@ fun PlaceItemCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(14.dp)
     ) {
         Row(
             modifier = Modifier
@@ -252,15 +301,15 @@ fun PlaceItemCard(
                     model = coverPhoto,
                     contentDescription = place.title,
                     modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(8.dp)),
+                        .size(68.dp)
+                        .clip(RoundedCornerShape(10.dp)),
                     contentScale = ContentScale.Crop
                 )
             } else {
                 Surface(
                     modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(8.dp)),
+                        .size(68.dp)
+                        .clip(RoundedCornerShape(10.dp)),
                     color = MaterialTheme.colorScheme.secondaryContainer
                 ) {
                     Icon(
@@ -298,13 +347,11 @@ fun PlaceItemCard(
                 }
             }
 
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Изтрий",
-                    tint = MaterialTheme.colorScheme.error
-                )
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Детайли",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

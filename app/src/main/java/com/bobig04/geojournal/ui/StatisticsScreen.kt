@@ -29,7 +29,8 @@ import java.util.Locale
 @Composable
 fun StatisticsScreen(
     viewModel: PlaceViewModel,
-    onOpenDetail: (Int) -> Unit = {}
+    onOpenDetail: (Int) -> Unit = {},
+    onNavigateBack: () -> Boolean
 ) {
     val places by viewModel.allPlaces.collectAsState()
 
