@@ -17,6 +17,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.bobig04.geojournal.ui.AddEditPlaceScreen
 import com.bobig04.geojournal.ui.MapScreen
+import com.bobig04.geojournal.ui.StatisticsScreen
 import com.bobig04.geojournal.ui.PlaceDetailScreen
 import com.bobig04.geojournal.ui.PlaceListScreen
 import com.bobig04.geojournal.viewmodel.PlaceViewModel
@@ -42,7 +43,8 @@ class MainActivity : ComponentActivity() {
                                 viewModel = placeViewModel,
                                 onAddPlaceClick = { navController.navigate("add_edit/0") },
                                 onPlaceClick = { place -> navController.navigate("detail/${place.id}") },
-                                onOpenMapClick = { navController.navigate("map") }
+                                onOpenMapClick = { navController.navigate("map") },
+                                onOpenStatsClick = { navController.navigate("stats") }
                             )
                         }
 
@@ -76,6 +78,15 @@ class MainActivity : ComponentActivity() {
                         // Екран 4: GPS Карта с маркери за всички места
                         composable("map") {
                             MapScreen(
+                                viewModel = placeViewModel,
+                                onNavigateBack = { navController.popBackStack() },
+                                onOpenDetail = { id -> navController.navigate("detail/$id") }
+                            )
+                        }
+
+                        // Екран 5: Статистика
+                        composable("stats") {
+                            StatisticsScreen(
                                 viewModel = placeViewModel,
                                 onNavigateBack = { navController.popBackStack() },
                                 onOpenDetail = { id -> navController.navigate("detail/$id") }

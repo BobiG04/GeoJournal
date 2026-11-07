@@ -41,7 +41,8 @@ fun PlaceListScreen(
     viewModel: PlaceViewModel,
     onAddPlaceClick: () -> Unit,
     onPlaceClick: (Place) -> Unit,
-    onOpenMapClick: () -> Unit = {}
+    onOpenMapClick: () -> Unit = {},
+    onOpenStatsClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val allPlaces by viewModel.allPlaces.collectAsState()
@@ -60,6 +61,13 @@ fun PlaceListScreen(
                         Icon(
                             imageVector = Icons.Default.Map,
                             contentDescription = "Карта на местата"
+                        )
+                    }
+
+                    IconButton(onClick = onOpenStatsClick) {
+                        Icon(
+                            imageVector = Icons.Default.BarChart,
+                            contentDescription = "Статистики"
                         )
                     }
 
