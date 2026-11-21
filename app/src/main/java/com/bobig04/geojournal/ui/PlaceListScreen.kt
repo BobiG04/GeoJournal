@@ -39,7 +39,6 @@ fun formatDate(timestamp: Long): String {
     return sdf.format(Date(timestamp))
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaceListScreen(
     viewModel: PlaceViewModel,

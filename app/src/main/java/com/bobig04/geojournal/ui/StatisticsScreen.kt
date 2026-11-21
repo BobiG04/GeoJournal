@@ -25,7 +25,6 @@ import com.bobig04.geojournal.data.PlaceCategories
 import com.bobig04.geojournal.viewmodel.PlaceViewModel
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatisticsScreen(
     viewModel: PlaceViewModel,
