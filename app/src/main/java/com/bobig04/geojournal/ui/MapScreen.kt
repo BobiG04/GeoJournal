@@ -1,6 +1,7 @@
 package com.bobig04.geojournal.ui
 
 import android.content.Context
+import android.location.Location
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,6 +25,7 @@ import com.bobig04.geojournal.data.Place
 import com.bobig04.geojournal.viewmodel.PlaceViewModel
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
@@ -37,11 +39,8 @@ fun MapScreen(
     val context = LocalContext.current
     val places by viewModel.allPlaces.collectAsState()
 
-    // Пази текущо избраното място при клик върху маркер
     var selectedPlace by remember { mutableStateOf<Place?>(null) }
-    // Референция към картата за бутона "Центрирай"
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
-    // Флаг, за да центрираме картата автоматично само при първоначално отваряне
     var isInitialCentered by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -61,12 +60,18 @@ fun MapScreen(
                     if (places.isNotEmpty()) {
                         IconButton(
                             onClick = {
-                                val target = selectedPlace ?: places.first()
-                                mapViewRef?.controller?.animateTo(GeoPoint(target.latitude, target.longitude))
-                                mapViewRef?.controller?.setZoom(15.0)
+                                mapViewRef?.let { map ->
+                                    val target = selectedPlace
+                                    if (target != null) {
+                                        map.controller.animateTo(GeoPoint(target.latitude, target.longitude))
+                                        map.controller.setZoom(15.0)
+                                    } else {
+                                        focusOnPhotoConcentration(map, places, animate = true)
+                                    }
+                                }
                             }
                         ) {
-                            Icon(Icons.Default.CenterFocusStrong, contentDescription = "Центрирай")
+                            Icon(Icons.Default.CenterFocusStrong, contentDescription = "Фокус върху концентрацията")
                         }
                     }
                 }
@@ -109,18 +114,19 @@ fun MapScreen(
                         mapView.overlays.add(marker)
                     }
 
+                    // Първоначално фокусиране върху зоната с най-много снимки
                     if (places.isNotEmpty() && !isInitialCentered) {
-                        val first = places.first()
-                        mapView.controller.setCenter(GeoPoint(first.latitude, first.longitude))
-                        mapView.controller.setZoom(13.5)
                         isInitialCentered = true
+                        mapView.post {
+                            focusOnPhotoConcentration(mapView, places, animate = false)
+                        }
                     }
 
                     mapView.invalidate()
                 }
             )
 
-            // Изскачаща визитка долу при докосване на маркер върху картата
+            // Изскачаща визитка долу при избран маркер
             selectedPlace?.let { place ->
                 val coverPhoto = place.getCoverPhoto()
                 Card(
@@ -200,6 +206,63 @@ fun MapScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Намира зоната (клъстер в радиус от 50 км) с най-голяма концентрация на снимки
+ * и фокусира картата точно върху нея.
+ */
+private fun focusOnPhotoConcentration(
+    mapView: MapView,
+    places: List<Place>,
+    animate: Boolean,
+    clusterRadiusMeters: Float = 50_000f
+) {
+    if (places.isEmpty()) return
+
+    if (places.size == 1) {
+        val single = GeoPoint(places.first().latitude, places.first().longitude)
+        mapView.controller.setZoom(14.5)
+        if (animate) mapView.controller.animateTo(single) else mapView.controller.setCenter(single)
+        return
+    }
+
+    val results = FloatArray(1)
+    var bestCluster: List<Place> = emptyList()
+    var maxPhotosInCluster = -1
+
+    // За всяко място проверяваме колко общо снимки има в радиус от 50 км около него
+    for (centerCandidate in places) {
+        val neighbors = places.filter { other ->
+            Location.distanceBetween(
+                centerCandidate.latitude, centerCandidate.longitude,
+                other.latitude, other.longitude,
+                results
+            )
+            results[0] <= clusterRadiusMeters
+        }
+        val photoWeight = neighbors.sumOf { it.getPhotoList().size.coerceAtLeast(1) }
+        if (photoWeight > maxPhotosInCluster) {
+            maxPhotosInCluster = photoWeight
+            bestCluster = neighbors
+        }
+    }
+
+    if (bestCluster.size == 1) {
+        val point = GeoPoint(bestCluster.first().latitude, bestCluster.first().longitude)
+        mapView.controller.setZoom(14.5)
+        if (animate) mapView.controller.animateTo(point) else mapView.controller.setCenter(point)
+    } else if (bestCluster.size > 1) {
+        val geoPoints = bestCluster.map { GeoPoint(it.latitude, it.longitude) }
+        val boundingBox = BoundingBox.fromGeoPoints(geoPoints)
+        if (boundingBox.diagonalLengthInMeters < 300.0) {
+            mapView.controller.setZoom(15.5)
+            if (animate) mapView.controller.animateTo(boundingBox.centerWithDateLine)
+            else mapView.controller.setCenter(boundingBox.centerWithDateLine)
+        } else {
+            mapView.zoomToBoundingBox(boundingBox, animate, 120)
         }
     }
 }
