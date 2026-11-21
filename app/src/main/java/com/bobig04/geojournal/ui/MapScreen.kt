@@ -234,10 +234,10 @@ private fun focusOnPhotoConcentration(
     var maxPhotosInCluster = -1
 
     // За всяко място проверяваме колко общо снимки има в радиус от 50 км около него
-    for (centerCandidate in places) {
+    for ((_, _, _, _, _, _, latitude, longitude) in places) {
         val neighbors = places.filter { other ->
             Location.distanceBetween(
-                centerCandidate.latitude, centerCandidate.longitude,
+                latitude, longitude,
                 other.latitude, other.longitude,
                 results
             )
